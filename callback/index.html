@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>TikTok OAuth Callback</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --border:#30363d;
+    --text:#e6edf3; --muted:#8b949e; --accent:#25f4ee; --pink:#fe2c55;
+    --ok:#3fb950; --err:#f85149;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:24px 16px 64px;
+    background:var(--bg); color:var(--text);
+    font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    line-height:1.5;
+  }
+  .wrap{max-width:820px;margin:0 auto}
+  h1{
+    font-size:20px;margin:0 0 4px;letter-spacing:.5px;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  }
+  h1 .dot{color:var(--pink)}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 24px;word-break:break-all}
+  .card{
+    background:var(--panel);border:1px solid var(--border);border-radius:10px;
+    padding:14px 16px;margin-bottom:14px;
+  }
+  .card.empty{opacity:.55}
+  .label{
+    font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);
+    display:flex;align-items:center;gap:8px;margin-bottom:8px;
+  }
+  .badge{font-size:10px;padding:1px 6px;border-radius:99px;background:#21262d;border:1px solid var(--border);letter-spacing:.5px}
+  .value{
+    font-size:19px;font-weight:600;word-break:break-all;user-select:all;
+    color:var(--accent);min-height:26px;
+  }
+  .value.none{color:var(--muted);font-weight:400;font-size:14px}
+  .value.error{color:var(--err)}
+  .row{display:flex;gap:8px;align-items:flex-start}
+  .row .value{flex:1}
+  button{
+    font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;
+    background:#21262d;color:var(--text);border:1px solid var(--border);
+    border-radius:6px;padding:6px 12px;transition:.15s;
+  }
+  button:hover:not(:disabled){background:#30363d;border-color:#8b949e}
+  button:disabled{opacity:.4;cursor:default}
+  button.copied{background:var(--ok);border-color:var(--ok);color:#04140a}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-all}
+  th{color:var(--muted);font-weight:500;width:30%}
+  tr:last-child th,tr:last-child td{border-bottom:none}
+  .foot{color:var(--muted);font-size:12px;margin-top:24px;text-align:center}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>TikTok OAuth Callback<span class="dot">.</span></h1>
+  <p class="sub" id="href"></p>
+
+  <div class="bar">
+    <button id="copyAll">전체 JSON 복사</button>
+    <button id="copyUrl">전체 URL 복사</button>
+  </div>
+
+  <div class="card" id="card-auth_code">
+    <div class="label">auth_code <span class="badge">TikTok</span></div>
+    <div class="row">
+      <div class="value" id="v-auth_code"></div>
+      <button data-copy="auth_code">복사</button>
+    </div>
+  </div>
+
+  <div class="card" id="card-code">
+    <div class="label">code <span class="badge">OAuth 표준</span></div>
+    <div class="row">
+      <div class="value" id="v-code"></div>
+      <button data-copy="code">복사</button>
+    </div>
+  </div>
+
+  <div class="card" id="card-state">
+    <div class="label">state</div>
+    <div class="row">
+      <div class="value" id="v-state"></div>
+      <button data-copy="state">복사</button>
+    </div>
+  </div>
+
+  <div class="card" id="card-error" hidden>
+    <div class="label">error</div>
+    <div class="row">
+      <div class="value error" id="v-error"></div>
+      <button data-copy="error">복사</button>
+    </div>
+    <div style="margin-top:8px;color:var(--muted);font-size:13px" id="v-error_description"></div>
+  </div>
+
+  <div class="card">
+    <div class="label">전체 쿼리 파라미터</div>
+    <table id="all"></table>
+  </div>
+
+  <p class="foot">이 페이지는 브라우저에서만 동작하며 어떤 값도 서버로 전송하지 않습니다.</p>
+</div>
+
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var hash = location.hash.replace(/^#/, '');
+  if (hash) {
+    new URLSearchParams(hash).forEach(function (v, k) {
+      if (!params.has(k)) params.append(k, v);
+    });
+  }
+
+  var data = {};
+  params.forEach(function (v, k) { data[k] = v; });
+
+  document.getElementById('href').textContent = location.href;
+
+  function setField(key) {
+    var el = document.getElementById('v-' + key);
+    if (!el) return;
+    var val = data[key];
+    var btn = document.querySelector('[data-copy="' + key + '"]');
+    if (val) {
+      el.textContent = val;
+      el.classList.remove('none');
+    } else {
+      el.textContent = '(없음)';
+      el.classList.add('none');
+      if (btn) btn.disabled = true;
+      var card = document.getElementById('card-' + key);
+      if (card) card.classList.add('empty');
+    }
+  }
+
+  ['auth_code', 'code', 'state', 'error'].forEach(setField);
+
+  if (data.error) {
+    document.getElementById('card-error').hidden = false;
+    document.getElementById('v-error_description').textContent =
+      data.error_description || data.errCode || '';
+  }
+
+  var table = document.getElementById('all');
+  var keys = Object.keys(data);
+  if (keys.length === 0) {
+    table.innerHTML = '<tr><td style="color:var(--muted)">쿼리 파라미터가 없습니다. ' +
+      'TikTok 인증 후 리다이렉트되면 이 곳에 값이 표시됩니다.</td></tr>';
+  } else {
+    table.innerHTML = keys.map(function (k) {
+      var tr = document.createElement('tr');
+      var th = document.createElement('th');
+      var td = document.createElement('td');
+      th.textContent = k;
+      td.textContent = data[k];
+      tr.appendChild(th); tr.appendChild(td);
+      return tr.outerHTML;
+    }).join('');
+  }
+
+  function copy(text, btn) {
+    if (!text) return;
+    var done = function () {
+      if (!btn) return;
+      var old = btn.textContent;
+      btn.textContent = '복사됨 ✓';
+      btn.classList.add('copied');
+      setTimeout(function () {
+        btn.textContent = old;
+        btn.classList.remove('copied');
+      }, 1400);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, function () { fallback(text, done); });
+    } else {
+      fallback(text, done);
+    }
+  }
+
+  function fallback(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert(text); }
+    document.body.removeChild(ta);
+  }
+
+  document.querySelectorAll('[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      copy(data[btn.getAttribute('data-copy')], btn);
+    });
+  });
+
+  document.getElementById('copyAll').addEventListener('click', function () {
+    copy(JSON.stringify(data, null, 2), this);
+  });
+  document.getElementById('copyUrl').addEventListener('click', function () {
+    copy(location.href, this);
+  });
+
+  var main = data.auth_code || data.code;
+  if (main) document.title = 'code: ' + main.slice(0, 12) + '… | TikTok Callback';
+})();
+</script>
+</body>
+</html>
